@@ -1,0 +1,69 @@
+# Labo complet : serveur SKIP central pour N routeurs + initialisation + routeurs simulés.
+name: skip-lab
+
+x-hardening: &hardening
+  image: skip-kp:1.0
+  pull_policy: never
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-kp: &kp
+  <<: *hardening
+  restart: unless-stopped
+  depends_on:
+    init:
+      condition: service_completed_successfully
+
+services:
+  init:
+    build: .
+    image: skip-kp:1.0
+    user: "0"
+    command: ["python", "/app/lab.py", "init"]
+    environment:
+      ROUTERS: ${ROUTERS:-}
+      SKIP_PORT: ${SKIP_PORT:-8443}
+      SERVICE_VPN: ${SERVICE_VPN:-}
+    tmpfs: ["/tmp"]
+    volumes:
+      - kp-conf:/lab/kp
+      - kp-state:/lab/kp/state
+      - info:/lab/info
+
+  kp:
+    <<: *kp
+    ports:
+      - "${SKIP_PORT:-8443}:8443"
+      - "127.0.0.1:${GUI_PORT:-8081}:8080"
+    volumes:
+      - kp-conf:/data:ro
+      - kp-state:/data/state
+
+  # docker compose run --rm test
+  test:
+    <<: *hardening
+    profiles: [tools]
+    command: ["python", "/app/lab.py", "test"]
+    depends_on: [kp]
+    volumes: &lab-ro
+      - kp-conf:/lab/kp:ro
+      - kp-state:/lab/kp/state:ro
+      - info:/lab/info:ro
+
+  # docker compose run --rm info
+  info:
+    <<: *hardening
+    profiles: [tools]
+    command: ["python", "/app/lab.py", "info"]
+    environment:
+      HOST_IP: ${HOST_IP:-}
+      SKIP_PORT: ${SKIP_PORT:-8443}
+      GUI_PORT: ${GUI_PORT:-8081}
+      SERVICE_VPN: ${SERVICE_VPN:-}
+    volumes: *lab-ro
+
+volumes:
+  kp-conf:
+  kp-state:
+  info:

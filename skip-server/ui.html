@@ -1,0 +1,52 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>SKIP Key Provider</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--fg:#17212b;--mut:#5d6b79;--line:#dde3e9;--acc:#0b6bcb;--ok:#17803d;--bad:#c22f2f}
+@media(prefers-color-scheme:dark){:root{--bg:#10161c;--card:#19222b;--fg:#e6edf3;--mut:#93a1af;--line:#2b3844;--acc:#4aa3f0;--ok:#4cc277;--bad:#f06b6b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:20px 16px}h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 10px}
+header{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:16px}.mut{color:var(--mut)}
+section,.tile{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px}section{margin-bottom:14px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}.tile b{display:block;font-size:24px}
+.warn{border-left:4px solid #d08a00}table{width:100%;border-collapse:collapse}td{border-top:1px solid var(--line);padding:7px 4px;vertical-align:top;overflow-wrap:anywhere}td.r{text-align:right;white-space:nowrap}
+input,button{font:inherit;padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+button{cursor:pointer}button.p{background:var(--acc);border-color:var(--acc);color:#fff}
+form{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}pre{background:var(--bg);padding:10px;border-radius:6px;overflow:auto}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.log{max-height:340px;overflow:auto;font:12px/1.6 ui-monospace,monospace}
+</style></head><body><main>
+<header><h1 id="name">SKIP Key Provider</h1><span class="mut" id="sub"></span><span id="state"></span></header>
+<section class="warn" id="warn" hidden><b>Mode logiciel</b> : les clés sont générées par logiciel, il ne s'agit pas de QKD.</section>
+<div class="tiles">
+<div class="tile">Clés délivrées (initiateur)<b id="init">0</b></div><div class="tile">Clés délivrées (répondeur)<b id="resp">0</b></div>
+<div class="tile">Clés en attente<b id="pend">0</b></div><div class="tile">Requêtes en erreur<b id="err">0</b></div></div>
+<section id="peersec"><h2>Pairs</h2><table id="peers"></table></section>
+<section><h2>Routeurs autorisés</h2><table id="routers"></table>
+<form id="add"><input id="ident" placeholder="Identité PSK, ex. router-paris" required maxlength="32" pattern="[A-Za-z0-9._\-]+"><button class="p">Ajouter et générer la PSK</button></form>
+<p class="bad" id="msg" role="alert"></p>
+<div id="new" hidden><p><b>Configuration IOS-XE</b> : la PSK n'est affichée qu'une fois.</p>
+<label>Adresse de ce serveur vue du routeur <input id="host"></label><pre id="cfg"></pre><button id="copy">Copier</button> <button id="close">Fermer</button></div></section>
+<section><h2>Journal</h2><div class="log"><table id="journal"></table></div></section>
+</main><script>
+const $=id=>document.getElementById(id);let st,fresh,results={};
+function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
+function btn(text,fn){const b=el('button',text);b.onclick=fn;return b}
+function row(table,...cells){const tr=table.insertRow();for(const c of cells){const td=tr.insertCell();if(c instanceof Node){td.append(c);td.className='r'}else td.textContent=c}return tr}
+async function post(path,name){const r=await fetch(path,{method:'POST',headers:{'X-Skip-Admin':'1','Content-Type':'application/json'},body:JSON.stringify({name})});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
+function draw(){
+ $('name').textContent=st.localSystemID;const h=Math.floor(st.uptime/3600),m=Math.floor(st.uptime%3600/60);
+ $('sub').textContent=`${st.algorithm} · port SKIP ${st.skipPort} · actif depuis ${h} h ${m} min`;$('warn').hidden=st.backend==='etsi014';$('peersec').hidden=st.backend==='hub';
+ $('init').textContent=st.stats.initiator||0;$('resp').textContent=st.stats.responder||0;$('err').textContent=st.stats.errors||0;$('pend').textContent=st.pending??'—';
+ $('peers').replaceChildren();for(const p of st.peers){const r=results[p];const tr=row($('peers'),p,'',btn('Tester la liaison',async()=>{results[p]={detail:'test en cours…'};draw();try{results[p]=await post('/api/peers/test',p)}catch(e){results[p]={ok:false,detail:e.message}}draw()}));
+  if(r){tr.cells[1].textContent=r.detail;tr.cells[1].className=r.ok===undefined?'mut':r.ok?'ok':'bad'}}
+ $('routers').replaceChildren();for(const i of st.routers)row($('routers'),i,btn('Supprimer',async()=>{if(!confirm(`Supprimer ${i} ? Ce routeur ne pourra plus obtenir de clés.`))return;$('msg').textContent='';try{await post('/api/routers/delete',i);if(fresh&&fresh.identity===i)hide();await load()}catch(e){$('msg').textContent=e.message}}));
+ $('journal').replaceChildren();for(const l of st.journal)row($('journal'),new Date(l.time*1000).toLocaleTimeString('fr-FR'),l.message).className=l.level==='INFO'?'':'bad';
+}
+function config(){const h=$('host').value.trim();const kind=h.includes(':')?'ipv6':/^[\d.]+$/.test(h)?'ipv4':'fqdn';
+ $('cfg').textContent=`crypto skip-client SKIP-KP\n${st.serviceVpn?` vrf ${st.serviceVpn}\n`:''} server ${kind} ${h} port ${st.skipPort}\n psk id ${fresh.identity} key 0 ${fresh.psk}\n!\ncrypto ikev2 keyring sdwan-ppk-keyring\n peer ipv4\n  address 0.0.0.0 0.0.0.0\n  ppk dynamic SKIP-KP required\n!\ncrypto ikev2 profile ikev2_profile_sdwan\n keyring ppk sdwan-ppk-keyring`}
+function hide(){fresh=null;$('cfg').textContent='';$('new').hidden=true}
+$('host').oninput=config;$('close').onclick=hide;
+$('copy').onclick=()=>navigator.clipboard.writeText($('cfg').textContent);
+$('add').onsubmit=async e=>{e.preventDefault();$('msg').textContent='';try{fresh=await post('/api/routers/add',$('ident').value);$('ident').value='';$('host').value=location.hostname;config();$('new').hidden=false;await load()}catch(x){$('msg').textContent=x.message}};
+async function load(){try{const r=await fetch('/api/status');if(!r.ok)throw 0;st=await r.json();$('state').textContent='● en ligne';$('state').className='ok';draw()}catch{$('state').textContent='● injoignable';$('state').className='bad'}}
+load();setInterval(load,5000);
+</script></body></html>
