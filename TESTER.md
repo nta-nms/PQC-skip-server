@@ -22,8 +22,13 @@ Post quantum encryption = PPK. PPK dynamique : Catalyst 8000, ISR 1000, Secure R
 Ouvrir aussi UDP 12346-12445. Avec le keying SD-WAN classique (sans IKEv2), SKIP n'est pas utilisé.
 
 Champs à saisir par routeur : service VPN, IP et port du serveur, TLS PSK ID, TLS PSK key.
-**Le PSK ID et la clé doivent être différents sur chaque routeur** (variables propres à l'équipement) :
-le serveur identifie le routeur par son PSK ID. À vérifier dans votre Manager ; à défaut, utiliser la CLI.
+Dans le Manager, **TLS psk id** peut être une variable propre à chaque routeur (ex. `{{psk_id}}`, valeur =
+nom du routeur dans la console), mais **TLS psk key** n'accepte qu'une valeur globale. Le serveur est donc
+livré en `PSK_MODE=shared` : tous les routeurs utilisent la même clé, le serveur les distingue par leur identité.
+**Compromis** : l'identité n'est plus authentifiée individuellement. Un routeur compromis (ou toute personne
+qui connaît la clé) peut se faire passer pour un autre et récupérer les clés qui lui sont destinées.
+Compensez en n'autorisant l'accès au port SKIP que depuis les adresses des routeurs, et en n'attribuant
+aucune identité inutile. Pour une clé par routeur, utilisez `PSK_MODE=per-router` avec une configuration CLI.
 
 Commencer par **deux routeurs pilotes** : `required` empêche tout tunnel sans PPK, donc un routeur non
 configuré ou un serveur injoignable coupe les tunnels. Pour une migration progressive, retirer `required`

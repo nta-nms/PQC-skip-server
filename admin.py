@@ -80,7 +80,10 @@ class Admin:
         with self.lock:
             if identity in self.psks:
                 raise s.KeyError_(400, "Cette identité existe déjà")
-            key = secrets.token_hex(24).encode()  # texte : utilisable avec "key 0"
+            if self.cfg.get("psk_mode") == "shared" and self.psks:
+                key = next(iter(self.psks.values()))  # même clé pour tous, seule l'identité change
+            else:
+                key = secrets.token_hex(24).encode()  # texte : utilisable avec "key 0"
             self._save({**self.psks, identity: key})  # disque d'abord : pas d'état à moitié
             self.psks[identity] = key
         s.log.info("administration : routeur %s ajouté", identity)

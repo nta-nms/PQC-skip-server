@@ -25,6 +25,7 @@ services:
       ROUTERS: ${ROUTERS:-}
       SKIP_PORT: ${SKIP_PORT:-8443}
       SERVICE_VPN: ${SERVICE_VPN:-}
+      PSK_MODE: ${PSK_MODE:-shared}
     tmpfs: ["/tmp"]
     volumes:
       - kp-conf:/lab/kp

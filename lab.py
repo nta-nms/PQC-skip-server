@@ -33,10 +33,14 @@ def init():
                    check=True, capture_output=True)
     password = secrets.token_hex(8)
     (conf / "admin.hash").write_text(admin.hash_password(password))
-    (conf / "state/psk.txt").write_text(
-        "".join(f"{r}:{secrets.token_hex(24).encode().hex()}\n" for r in routers))
+    mode = env("PSK_MODE", "shared")
+    if mode not in ("shared", "per-router"):
+        sys.exit("PSK_MODE : shared ou per-router")
+    shared = secrets.token_hex(24)
+    (conf / "state/psk.txt").write_text("".join(
+        f"{r}:{(shared if mode == 'shared' else secrets.token_hex(24)).encode().hex()}\n" for r in routers))
     (conf / "config.json").write_text(json.dumps({
-        "backend": "hub", "psk_file": "/data/state/psk.txt",
+        "backend": "hub", "psk_mode": mode, "psk_file": "/data/state/psk.txt",
         "admin": {"password_file": "/data/admin.hash", "cert": "/data/kp.crt", "key": "/data/kp.key",
                   "published_skip_port": int(env("SKIP_PORT", "8443")),
                   "service_vpn": env("SERVICE_VPN", "") or None},
