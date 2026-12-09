@@ -36,7 +36,7 @@ services:
     <<: *kp
     ports:
       - "${SKIP_PORT:-8443}:8443"
-      - "127.0.0.1:${GUI_PORT:-8081}:8080"
+      - "${GUI_PORT:-8081}:8080"
     volumes:
       - kp-conf:/data:ro
       - kp-state:/data/state
