@@ -10,7 +10,7 @@ docker compose run --rm test         # identités + maillage complet entre tous 
 docker compose run --rm info         # mot de passe de la console et config de chaque routeur
 ```
 
-Console : https://localhost:8081 (utilisateur `admin`). Ajouter ou révoquer un routeur y prend effet
+Console : `https://<IP_de_l_hôte>:8081` depuis n'importe quel poste (utilisateur `admin`, certificat auto-signé à accepter). Ajouter ou révoquer un routeur y prend effet
 immédiatement. `ROUTERS` n'est lu qu'à la première initialisation.
 
 ## Catalyst SD-WAN

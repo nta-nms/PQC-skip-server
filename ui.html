@@ -1,8 +1,8 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>SKIP Key Provider</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Serveur de clés post-quantique</title>
 <style>
-:root{--bg:#f4f6f8;--card:#fff;--fg:#17212b;--mut:#5d6b79;--line:#dde3e9;--acc:#0b6bcb;--ok:#17803d;--bad:#c22f2f}
-@media(prefers-color-scheme:dark){:root{--bg:#10161c;--card:#19222b;--fg:#e6edf3;--mut:#93a1af;--line:#2b3844;--acc:#4aa3f0;--ok:#4cc277;--bad:#f06b6b}}
+:root{--bg:#f4f6f8;--card:#fff;--fg:#17212b;--mut:#5d6b79;--line:#dde3e9;--acc:#0b6bcb;--ok:#17803d;--bad:#c22f2f;--warn:#b26a00;--rr:#7c3aed}
+@media(prefers-color-scheme:dark){:root{--bg:#10161c;--card:#19222b;--fg:#e6edf3;--mut:#93a1af;--line:#2b3844;--acc:#4aa3f0;--ok:#4cc277;--bad:#f06b6b;--warn:#f0b24a;--rr:#b794f6}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,sans-serif}
 main{max-width:1000px;margin:auto;padding:20px 16px}h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 10px}
 header{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:16px}.mut{color:var(--mut)}
@@ -13,12 +13,35 @@ input,button{font:inherit;padding:6px 10px;border-radius:6px;border:1px solid va
 button{cursor:pointer}button.p{background:var(--acc);border-color:var(--acc);color:#fff}
 form{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}pre{background:var(--bg);padding:10px;border-radius:6px;overflow:auto}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.log{max-height:340px;overflow:auto;font:12px/1.6 ui-monospace,monospace}
+.gwrap{overflow:auto}.graph{display:block;width:100%;min-width:640px;height:auto}
+.legend{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-top:8px;align-items:center}
+.legend i{display:inline-block;width:20px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.legend b.c{display:inline-block;width:18px;height:18px;border-radius:50%;color:#fff;text-align:center;font-size:11px;line-height:18px;margin-right:5px}
+.edge{fill:none;stroke-width:2.2;transition:opacity .3s}.edge.ok{stroke:var(--ok)}.edge.pending{stroke:var(--warn)}
+.edge.unclaimed{stroke:var(--bad)}.edge.seen{stroke:var(--mut)}.edge.live{stroke-dasharray:7 6;animation:flow .7s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-13}}@media(prefers-reduced-motion:reduce){.edge.live{animation:none}}
+.tri.ok{fill:var(--ok)}.tri.pending{fill:var(--warn)}.tri.unclaimed{fill:var(--bad)}.tri.seen{fill:var(--mut)}
+.node{fill:var(--card);stroke:var(--mut);stroke-width:2;cursor:grab;touch-action:none}.node.on{stroke:var(--acc);stroke-width:3.5}
+.lbl{fill:var(--fg);font-size:12px;cursor:grab;touch-action:none;user-select:none}.graph.drag,.graph.drag .node,.graph.drag .lbl{cursor:grabbing}.lbl.dimt{fill:var(--mut)}
+.chip{stroke-width:1.6}.chip.I{fill:var(--acc);stroke:var(--acc)}.chip.R{fill:var(--rr);stroke:var(--rr)}.chip.old{fill:var(--card)}
+.chipt{font:700 11px system-ui,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;pointer-events:none}.chipt.old{fill:var(--fg)}
+.banner{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 16px;align-items:center;gap:14px}.banner .ttl{flex:1;min-width:230px}.banner h1{line-height:1.25}.logo{width:64px;height:64px;flex:none;object-fit:contain}
+.dim{opacity:.1}.wait{color:var(--warn)}
 </style></head><body><main>
-<header><h1 id="name">SKIP Key Provider</h1><span class="mut" id="sub"></span><span id="state"></span></header>
+<header class="banner"><img class="logo" src="{{LOGO}}" alt="Cisco in the Alps" width="64" height="64"><div class="ttl"><h1 id="name">Serveur de distribution de clés pour chiffrement post-quantique</h1><div class="mut" id="sub">SKIP Key Provider</div></div><span id="state"></span></header>
 <section class="warn" id="warn" hidden><b>Mode logiciel</b> : les clés sont générées par logiciel, il ne s'agit pas de QKD.</section>
 <div class="tiles">
 <div class="tile">Clés délivrées (initiateur)<b id="init">0</b></div><div class="tile">Clés délivrées (répondeur)<b id="resp">0</b></div>
 <div class="tile">Clés en attente<b id="pend">0</b></div><div class="tile">Requêtes en erreur<b id="err">0</b></div></div>
+<section><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px"><h2 style="margin:0">Relations entre routeurs</h2><button id="resetLayout" type="button" title="Remet les routeurs en cercle">Réorganiser automatiquement</button></div>
+<div class="gwrap"><svg id="graph" class="graph" role="img" aria-label="Relations entre routeurs : initiateur (I) et répondeur (R)"></svg></div>
+<p class="mut" id="graphEmpty">Aucune clé délivrée pour l'instant : les relations apparaîtront dès qu'un tunnel demandera une clé.</p>
+<div class="legend"><span><b class="c" style="background:var(--acc)">I</b>initiateur : a demandé la clé</span>
+<span><b class="c" style="background:var(--rr)">R</b>répondeur : l'a récupérée avec le keyId</span>
+<span><i style="background:var(--ok)"></i>récupérée</span><span><i style="background:var(--warn)"></i>en attente</span>
+<span><i style="background:var(--bad)"></i>non récupérée</span><span>trait animé : échange il y a moins de 15 s</span>
+<span>Glissez un routeur pour le déplacer (disposition mémorisée dans ce navigateur) ; cliquez dessus pour isoler ses relations.</span><span id="dense" class="wait" hidden>Maillage dense : les pastilles I/R s'affichent quand un routeur est sélectionné.</span></div>
+<div class="log" style="font:inherit"><table id="rel" style="margin-top:10px"></table></div></section>
 <section id="peersec"><h2>Pairs</h2><table id="peers"></table></section>
 <section><h2>Routeurs autorisés</h2><table id="routers"></table>
 <form id="add"><input id="ident" placeholder="Identité PSK, ex. router-paris" required maxlength="32" pattern="[A-Za-z0-9._\-]+"><button class="p">Ajouter et générer la PSK</button></form>
@@ -32,9 +55,81 @@ function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefine
 function btn(text,fn){const b=el('button',text);b.onclick=fn;return b}
 function row(table,...cells){const tr=table.insertRow();for(const c of cells){const td=tr.insertCell();if(c instanceof Node){td.append(c);td.className='r'}else td.textContent=c}return tr}
 async function post(path,name){const r=await fetch(path,{method:'POST',headers:{'X-Skip-Admin':'1','Content-Type':'application/json'},body:JSON.stringify({name})});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
+const NS='http://www.w3.org/2000/svg';
+function sv(tag,attrs,text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!==undefined)e.textContent=text;return e}
+const STATE={ok:'clé récupérée par le répondeur',pending:'en attente du répondeur',unclaimed:'non récupérée (expirée)',seen:'vu par ce serveur uniquement'};
+let focus=null,drag=null,raf=0,lastPos={},vbox={W:900,H:520},layout={},curKey='';
+const isNum=v=>typeof v==='number'&&isFinite(v);
+function loadLayout(key){try{const o=JSON.parse(localStorage.getItem(key)||'{}')||{},r={};for(const k in o)if(o[k]&&isNum(o[k].x)&&isNum(o[k].y))r[k]={x:o[k].x,y:o[k].y};return r}catch{return{}}}
+function saveLayout(){if(!curKey)return;try{localStorage.setItem(curKey,JSON.stringify(layout))}catch{}}
+function ago(s){return s<60?`il y a ${Math.round(s)} s`:s<3600?`il y a ${Math.floor(s/60)} min`:`il y a ${Math.floor(s/3600)} h`}
+function graph(){
+ const svg=$('graph');svg.replaceChildren();
+ const rels=st.relations||[];
+ const names=[...new Set([...(st.backend==='hub'?st.routers:[st.localSystemID,...st.peers]),...rels.flatMap(r=>[r.src,r.dst])])].sort();
+ if(focus&&!names.includes(focus))focus=null;
+ $('graphEmpty').hidden=rels.length>0;$('dense').hidden=true;
+ const n=names.length,radial=n>12,W=900,H=radial?780:480,cx=W/2,cy=H/2,RX=radial?Math.min(W,H)/2-140:W/2-190,RY=radial?RX:H/2-70,nr=radial?6:10;
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);const key='skipLayout:'+(radial?'l':'s');if(key!==curKey){curKey=key;layout=loadLayout(key)}vbox={W,H};
+ const pos={},ang={};names.forEach((name,i)=>{const a=-Math.PI/2+2*Math.PI*i/Math.max(n,1);ang[name]=a;const c=layout[name];pos[name]=c?{x:Math.min(W-20,Math.max(20,c.x)),y:Math.min(H-20,Math.max(20,c.y)),custom:true}:{x:cx+RX*Math.cos(a),y:cy+RY*Math.sin(a)}});
+ lastPos=pos;const groups=new Map();for(const r of rels){const k=[r.src,r.dst].sort().join('\u0000');if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
+ const dense=groups.size>20&&!focus,edgeLayer=sv('g'),chipLayer=sv('g');
+ const glist=[...groups.values()],around={},slot={};
+ glist.forEach((dirs,gi)=>{const a=dirs[0].src,b=dirs[0].dst;for(const [x,y] of [[a,b],[b,a]])(around[x]=around[x]||[]).push({gi,t:Math.atan2(pos[y].y-pos[x].y,pos[y].x-pos[x].x)})});
+ for(const [node,list] of Object.entries(around)){list.sort((p,q)=>p.t-q.t);list.forEach((e,i)=>{slot[e.gi+'|'+node]=i%3})}
+ glist.forEach((dirs,gi)=>{
+  const last=dirs[0],a=last.src,b=last.dst,pa=pos[a],pb=pos[b],hit=!focus||focus===a||focus===b,live=last.age<15;
+  const tip=dirs.map(d=>`${d.src} (I) → ${d.dst} (R) : ${d.issued} délivrée(s), ${d.delivered} récupérée(s) · ${ago(d.age)} · ${STATE[d.state]}`).join('\n');
+  const g=sv('g',{class:hit?'':'dim'});
+  const p=sv('path',{d:`M${pa.x},${pa.y}L${pb.x},${pb.y}`,class:`edge ${last.state}${live?' live':''}`,'data-a':a,'data-b':b});p.append(sv('title',{},tip));g.append(p);
+  const deg=Math.atan2(pb.y-pa.y,pb.x-pa.x)*180/Math.PI;
+  const tri=sv('polygon',{points:'-7,-5.5 7,0 -7,5.5',class:`tri ${last.state}`,transform:`translate(${(pa.x+pb.x)/2},${(pa.y+pb.y)/2}) rotate(${deg})`});tri.append(sv('title',{},tip));g.append(tri);
+  edgeLayer.append(g);
+  if(hit&&!dense){
+   const len=Math.hypot(pb.x-pa.x,pb.y-pa.y)||1,ux=(pb.x-pa.x)/len,uy=(pb.y-pa.y)/len;
+   for(const [node,sign] of [[a,1],[b,-1]]){
+    const roles=[node===a?'I':'R'];if(dirs.length>1)roles.push(node===a?'R':'I');
+    roles.forEach((role,i)=>{const d=nr+15+(slot[gi+'|'+node]||0)*21+i*20,x=pos[node].x+sign*ux*d,y=pos[node].y+sign*uy*d,old=i>0?' old':'';
+     const c=sv('g');c.append(sv('title',{},tip),sv('circle',{cx:x,cy:y,r:9,class:`chip ${role}${old}`}),sv('text',{x,y,class:`chipt${old}`},role));chipLayer.append(c)})}}
+ });
+ $('dense').hidden=!dense;svg.append(edgeLayer,chipLayer);
+ const near=new Set(focus?[focus,...rels.filter(r=>r.src===focus||r.dst===focus).flatMap(r=>[r.src,r.dst])]:names);
+ names.forEach(name=>{
+  const {x,y}=pos[name],a=ang[name],left=Math.cos(a)<0,deg=a*180/Math.PI,label=name.length>22?name.slice(0,21)+'…':name,off=nr+9;
+  const cc=pos[name].custom,west=x<cx,cls='lbl'+(near.has(name)?'':' dimt');
+  const c=sv('circle',{cx:x,cy:y,r:nr,class:'node'+(focus===name?' on':''),'data-n':name});c.append(sv('title',{},name));
+  const t=cc?sv('text',{x:x+(west?-(nr+6):nr+6),y,class:cls,'text-anchor':west?'end':'start','dominant-baseline':'central','data-n':name},label)
+   :radial?sv('text',{x:0,y:0,class:cls,'text-anchor':left?'end':'start','dominant-baseline':'central','data-n':name,transform:`translate(${cx+(RX+off)*Math.cos(a)},${cy+(RY+off)*Math.sin(a)}) rotate(${left?deg+180:deg})`},label)
+   :sv('text',{x:cx+(RX+off+4)*Math.cos(a),y:cy+(RY+off+4)*Math.sin(a),class:cls,'text-anchor':Math.abs(Math.cos(a))<0.25?'middle':left?'end':'start','dominant-baseline':'central','data-n':name},label);
+  t.append(sv('title',{},name));svg.append(c,t)});
+ const tb=$('rel');tb.replaceChildren();const shown=rels.filter(r=>!focus||r.src===focus||r.dst===focus);
+ if(shown.length){row(tb,'Initiateur (I)','Répondeur (R)','Clés délivrées / récupérées','Dernier échange','État').className='mut';
+  for(const r of shown.slice(0,100)){const tr=row(tb,r.src,r.dst,`${r.issued} / ${r.delivered}`,ago(r.age),STATE[r.state]);tr.cells[4].className=r.state==='ok'?'ok':r.state==='pending'?'wait':r.state==='unclaimed'?'bad':'mut'}
+  if(shown.length>100)row(tb,`… et ${shown.length-100} autres relations`)}
+}
+const gsvg=$('graph');
+function svgPoint(e){const p=gsvg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const m=gsvg.getScreenCTM();return m?p.matrixTransform(m.inverse()):{x:e.clientX,y:e.clientY}}
+gsvg.addEventListener('pointerdown',e=>{
+ const t=e.target.closest&&e.target.closest('[data-n]');
+ if(!t){if(e.target===gsvg&&focus){focus=null;graph()}return}
+ const name=t.getAttribute('data-n'),p=svgPoint(e),cur=lastPos[name]||p;
+ drag={name,id:e.pointerId,dx:cur.x-p.x,dy:cur.y-p.y,sx:e.clientX,sy:e.clientY,moved:false};
+ gsvg.setPointerCapture(e.pointerId);e.preventDefault()});
+gsvg.addEventListener('pointermove',e=>{
+ if(!drag||e.pointerId!==drag.id)return;
+ if(!drag.moved&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<4)return;
+ drag.moved=true;gsvg.classList.add('drag');const p=svgPoint(e);
+ layout[drag.name]={x:Math.min(vbox.W-20,Math.max(20,p.x+drag.dx)),y:Math.min(vbox.H-20,Math.max(20,p.y+drag.dy))};
+ if(!raf)raf=requestAnimationFrame(()=>{raf=0;graph()})});
+function endDrag(e){
+ if(!drag||e.pointerId!==drag.id)return;const d=drag;drag=null;gsvg.classList.remove('drag');
+ if(d.moved)saveLayout();else{focus=focus===d.name?null:d.name;graph()}}
+gsvg.addEventListener('pointerup',endDrag);gsvg.addEventListener('pointercancel',endDrag);
+$('resetLayout').onclick=()=>{layout={};saveLayout();if(st)graph()};
 function draw(){
- $('name').textContent=st.localSystemID;const h=Math.floor(st.uptime/3600),m=Math.floor(st.uptime%3600/60);
- $('sub').textContent=`${st.algorithm} · port SKIP ${st.skipPort} · actif depuis ${h} h ${m} min`;$('warn').hidden=st.backend==='etsi014';$('peersec').hidden=st.backend==='hub';
+ graph();
+ const h=Math.floor(st.uptime/3600),m=Math.floor(st.uptime%3600/60);
+ $('sub').textContent=`SKIP Key Provider · ${st.localSystemID} · ${st.algorithm} · port SKIP ${st.skipPort} · actif depuis ${h} h ${m} min`;$('warn').hidden=st.backend==='etsi014';$('peersec').hidden=st.backend==='hub';
  $('init').textContent=st.stats.initiator||0;$('resp').textContent=st.stats.responder||0;$('err').textContent=st.stats.errors||0;$('pend').textContent=st.pending??'—';
  $('peers').replaceChildren();for(const p of st.peers){const r=results[p];const tr=row($('peers'),p,'',btn('Tester la liaison',async()=>{results[p]={detail:'test en cours…'};draw();try{results[p]=await post('/api/peers/test',p)}catch(e){results[p]={ok:false,detail:e.message}}draw()}));
   if(r){tr.cells[1].textContent=r.detail;tr.cells[1].className=r.ok===undefined?'mut':r.ok?'ok':'bad'}}
@@ -48,5 +143,5 @@ $('host').oninput=config;$('close').onclick=hide;
 $('copy').onclick=()=>navigator.clipboard.writeText($('cfg').textContent);
 $('add').onsubmit=async e=>{e.preventDefault();$('msg').textContent='';try{fresh=await post('/api/routers/add',$('ident').value);$('ident').value='';$('host').value=location.hostname;config();$('new').hidden=false;await load()}catch(x){$('msg').textContent=x.message}};
 async function load(){try{const r=await fetch('/api/status');if(!r.ok)throw 0;st=await r.json();$('state').textContent='● en ligne';$('state').className='ok';draw()}catch{$('state').textContent='● injoignable';$('state').className='bad'}}
-load();setInterval(load,5000);
+load();setInterval(load,3000);
 </script></body></html>

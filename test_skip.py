@@ -84,6 +84,25 @@ class SyncTest(unittest.TestCase):
             self.a("/capabilities", psk=b"x" * 32)
 
 
+class RelationsTest(unittest.TestCase):
+    def test_states(self):
+        r = s.Relations()
+        r.issued("A", "B", "k1")
+        self.assertEqual(r.snapshot(300, True)[0]["state"], "pending")
+        self.assertEqual(r.snapshot(0, True)[0]["state"], "unclaimed")
+        self.assertEqual(r.snapshot(300, False)[0]["state"], "seen")
+        r.delivered("A", "B", "k1")
+        row = r.snapshot(300, True)[0]
+        self.assertEqual((row["state"], row["issued"], row["delivered"]), ("ok", 1, 1))
+        r.issued("A", "B", "k2")                      # nouvelle clé : en attente à nouveau
+        self.assertEqual(r.snapshot(300, True)[0]["state"], "pending")
+        r.delivered("C", "A", "k9")                   # côté répondeur seul : connu, jamais en alerte
+        states = {(x["src"], x["dst"]): x["state"] for x in r.snapshot(0, True)}
+        self.assertEqual(states[("C", "A")], "ok")
+        r.forget("A")
+        self.assertEqual(r.snapshot(300, True), [])
+
+
 class EtsiTest(unittest.TestCase):
     def test_mapping(self):
         # transport remplacé : on vérifie la traduction SKIP <-> ETSI 014
@@ -132,6 +151,10 @@ class HubTest(unittest.TestCase):
                 path = f"/key/{k['keyId']}?remoteSystemID=r1"
                 self.assertEqual(call("r3", path, tls12=tls12)[0], 400)
                 self.assertEqual(call("r2", path, tls12=tls12), (200, k))
+            rel = {(x["src"], x["dst"]): x for x in server.provider.relations.snapshot(300, True)}
+            self.assertEqual((rel[("r1", "r2")]["state"], rel[("r1", "r2")]["issued"],
+                              rel[("r1", "r2")]["delivered"]), ("ok", 2, 2))
+            self.assertNotIn(("r2", "r1"), rel)
             self.assertEqual(call("r1", "/key?remoteSystemID=r1")[0], 400)
             del server.psks["r2"]
             self.assertEqual(call("r1", "/key?remoteSystemID=r2")[0], 400)

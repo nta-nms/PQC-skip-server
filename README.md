@@ -19,8 +19,23 @@ Voir [TESTER.md](TESTER.md).
 
 ## Console web
 
+Le logo du bandeau est le fichier `logo.png` (200 × 196 px, intégré à la page) : remplacez-le puis reconstruisez l'image (`docker compose up -d --build`).
+
 État, compteurs, journal, test de la liaison vers les pairs, ajout et suppression des PSK des routeurs.
-Elle n'affiche jamais les clés SKIP et n'écoute que sur `127.0.0.1` de l'hôte (tunnel SSH à distance).
+
+Le graphe « Relations entre routeurs » se met à jour toutes les 3 s. Chaque relation entre deux routeurs
+porte une pastille **I** (initiateur : a demandé la clé) et **R** (répondeur : l'a récupérée avec le keyId).
+Trait vert : clé récupérée par le répondeur ; orange : en attente ; rouge : jamais récupérée (expirée,
+souvent un tunnel qui n'a pas abouti) ; trait animé : échange de moins de 15 s. Si les deux routeurs ont
+déjà joué les deux rôles, les deux pastilles figurent (la plus récente en plein). Au-delà de 20 relations,
+cliquez sur un routeur pour voir ses relations et leurs pastilles. Les routeurs se déplacent à la souris (glisser-déposer) : les flèches et les pastilles
+suivent en direct. La disposition est mémorisée dans le navigateur de chaque utilisateur (pas sur le
+serveur), séparément pour moins de 13 routeurs et pour 13 et plus ; le bouton « Réorganiser
+automatiquement » remet les routeurs en cercle. Un clic sans déplacement isole les relations du routeur.
+L'historique des échanges est en mémoire : il est
+remis à zéro au redémarrage du serveur. Dans les modes `sync` et `etsi014`, un serveur ne voit qu'un côté de
+l'échange et ne peut pas dire si le répondeur a récupéré la clé (traits gris).
+Elle n'affiche jamais les clés SKIP. Par défaut elle est joignable depuis n'importe quelle adresse (`GUI_BIND=0.0.0.0`) : protégez-la par un pare-feu ; mettez `GUI_BIND=127.0.0.1` dans `.env` pour la limiter à l'hôte (tunnel SSH à distance).
 Sans bloc `admin` dans `config.json`, elle est désactivée.
 
 ## Un serveur par site (`sync`, `etsi014`)

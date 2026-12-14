@@ -174,6 +174,56 @@ class Etsi014Backend:
         return key.hex()
 
 
+class Relations:
+    """Historique par couple (initiateur, répondeur). Ne conserve aucune clé, seulement le début du keyId."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.pairs = {}
+
+    def _pair(self, src, dst):
+        return self.pairs.setdefault((src, dst), {
+            "issued": 0, "delivered": 0, "last_issued": 0.0, "last_delivered": 0.0,
+            "issued_key": None, "delivered_key": None})
+
+    def issued(self, src, dst, key_id):
+        with self.lock:
+            p = self._pair(src, dst)
+            p["issued"] += 1
+            p["last_issued"], p["issued_key"] = time.time(), key_id
+
+    def delivered(self, src, dst, key_id):
+        with self.lock:
+            p = self._pair(src, dst)
+            p["delivered"] += 1
+            p["last_delivered"], p["delivered_key"] = time.time(), key_id
+
+    def forget(self, system_id):
+        with self.lock:
+            for pair in [p for p in self.pairs if system_id in p]:
+                del self.pairs[pair]
+
+    def snapshot(self, ttl, hub):
+        """hub : ce serveur voit les deux côtés, on peut dire si la clé a été récupérée."""
+        now = time.time()
+        with self.lock:
+            items = [(pair, dict(p)) for pair, p in self.pairs.items()]
+        out = []
+        for (src, dst), p in items:
+            if not hub:
+                state = "seen"
+            elif p["issued_key"] is None or p["delivered_key"] == p["issued_key"]:
+                state = "ok"
+            elif now - p["last_issued"] < ttl:
+                state = "pending"
+            else:
+                state = "unclaimed"
+            out.append({"src": src, "dst": dst, "issued": p["issued"], "delivered": p["delivered"],
+                        "age": round(now - max(p["last_issued"], p["last_delivered"]), 1),
+                        "key": (p["issued_key"] or p["delivered_key"] or "")[:8], "state": state})
+        return sorted(out, key=lambda r: r["age"])
+
+
 class KeyProvider:
     def __init__(self, cfg):
         self.hub = cfg["backend"] == "hub"
@@ -181,6 +231,7 @@ class KeyProvider:
         self.peers = cfg.get("peers", {})
         self.routers = {}  # mode hub : identités PSK, partagées avec le contexte TLS
         self.stats = collections.Counter()
+        self.relations = Relations()
         self.backend = {"hub": HubBackend, "sync": SyncBackend,
                         "etsi014": Etsi014Backend}[cfg["backend"]](cfg)
 
@@ -212,6 +263,7 @@ class KeyProvider:
             remote = remote_id()
             key_id, key = self.backend.new_key(local, remote, parse_bits(q.get("size")))
             self.stats["initiator"] += 1
+            self.relations.issued(local, remote, key_id)
             log.info("clé délivrée (initiateur) %s -> %s keyId=%s", local, remote, key_id)
             return {"keyId": key_id, "key": key}
         if path.startswith("/key/"):
@@ -222,6 +274,7 @@ class KeyProvider:
             size = parse_bits(q["size"]) if "size" in q else None
             key = self.backend.get_key(local, remote, key_id.lower(), size)
             self.stats["responder"] += 1
+            self.relations.delivered(remote, local, key_id.lower())
             log.info("clé délivrée (répondeur) %s <- %s keyId=%s", local, remote, key_id)
             return {"keyId": key_id, "key": key}
         raise KeyError_(404, "chemin inconnu")
@@ -265,8 +318,9 @@ class SkipHandler(BaseHandler):
         except KeyError_ as exc:
             status, body = exc.status, {"error": str(exc)}
             self.server.provider.stats["errors"] += 1
-        log.info("%s (%s) GET %s -> %s", self.client_address[0],
-                 self.connection.psk_identity, self.path, status)
+        log.info("%s (%s) GET %s -> %s %s", self.client_address[0],
+                 self.connection.psk_identity, self.path, status,
+                 body.get("error", "") if status >= 400 else "")
         self.reply(status, body)
 
     def not_allowed(self):

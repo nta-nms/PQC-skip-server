@@ -1,5 +1,5 @@
 """Console web d'administration (HTTPS + mot de passe). N'affiche jamais les clés SKIP."""
-import base64, collections, hashlib, hmac, json, logging, os, re, secrets, ssl, threading, time
+import base64, collections, functools, hashlib, hmac, json, logging, os, re, secrets, ssl, threading, time
 import urllib.error, urllib.request
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -8,6 +8,17 @@ import skip_server as s
 
 IDENTITY_RE = re.compile(r"[A-Za-z0-9._-]{1,32}")  # 32 : taille d'un SystemID SKIP
 UI = Path(__file__).with_name("ui.html")
+LOGO = Path(__file__).with_name("logo.png")
+BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
+
+
+@functools.lru_cache(maxsize=1)
+def page():
+    """Page de la console, logo intégré (aucune requête supplémentaire). Sans logo.png : pas d'image."""
+    uri = BLANK
+    if LOGO.exists():
+        uri = "data:image/png;base64," + base64.b64encode(LOGO.read_bytes()).decode()
+    return UI.read_text(encoding="utf-8").replace("{{LOGO}}", uri).encode()
 
 
 class Journal(logging.Handler):
@@ -62,6 +73,8 @@ class Admin:
                 "algorithm": backend.algorithm, "uptime": int(time.time() - self.started),
                 "pending": backend.pending() if isinstance(backend, s.KeyStore) else None,
                 "stats": dict(self.provider.stats),
+                "relations": self.provider.relations.snapshot(getattr(backend, "ttl", 300),
+                                                              self.provider.hub),
                 "peers": list(self.provider.peers), "routers": sorted(self.psks),
                 "skipPort": self.cfg["admin"].get("published_skip_port",
                                                   self.cfg.get("skip_port", 8443)),
@@ -99,6 +112,7 @@ class Admin:
             del self.psks[identity]
             if self.provider.hub:
                 self.provider.backend.forget(identity)
+                self.provider.relations.forget(identity)
         s.log.info("administration : routeur %s supprimé", identity)
         return {"ok": True}
 
@@ -132,7 +146,7 @@ class AdminHandler(s.BaseHandler):
                             ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
                             ("Referrer-Policy", "no-referrer"), ("Connection", "close"),
                             ("Content-Security-Policy",
-                             "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                             "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; "
                              "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"), *extra):
             self.send_header(name, value)
         self.close_connection = True
@@ -159,7 +173,7 @@ class AdminHandler(s.BaseHandler):
             return
         path = urlsplit(self.path).path
         if path == "/":
-            self.send(200, UI.read_bytes(), "text/html; charset=utf-8")
+            self.send(200, page(), "text/html; charset=utf-8")
         elif path == "/api/status":
             self.json(200, self.server.provider.status())
         else:
